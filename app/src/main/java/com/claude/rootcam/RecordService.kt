@@ -53,6 +53,7 @@ class RecordService : Service() {
         }
         startForeground()
         Store.running = true
+        Silence.apply(this)
         openCameraAndStart()
         return START_STICKY
     }
@@ -234,6 +235,7 @@ class RecordService : Service() {
         recorder = null
         cameraDevice = null
         Store.running = false
+        Silence.restore(this)
         bgThread.quitSafely()
         super.onDestroy()
     }

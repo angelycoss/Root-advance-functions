@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -201,6 +202,43 @@ class MainActivity : AppCompatActivity() {
         text(cAjustes, "Al llegar al límite se borran los clips más viejos.", 11f, false, grey)
         sw(cAjustes, "Iniciar grabación sola al encender el teléfono", Store.autoStartOnBoot) { Store.autoStartOnBoot = it }
 
+        // Silencio y "No molestar"
+        val cSil = card()
+        text(cSil, "Silencio total al grabar", 16f, true)
+        sw(cSil, "Silenciar timbre, notificaciones y vibración mientras graba", Store.silentMode) { Store.silentMode = it }
+        if (!Silence.hasAccess(this)) {
+            text(cSil, "Falta el permiso especial de \"Acceso a Modo No Molestar\". Android obliga a darlo a mano, no se puede pedir con un botón normal.", 11f, false, red)
+            btn(cSil, "Abrir ajustes de Modo No Molestar", false) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+        } else {
+            text(cSil, "Permiso concedido. Al pulsar \"Iniciar grabación\" el teléfono queda en silencio total (incluida la vibración) y vuelve a como estaba al detenerla.", 11f, false, grey)
+        }
+
+        // Carpeta de las grabaciones
+        val cFolder = card()
+        text(cFolder, "Dónde se guardan los clips", 16f, true)
+        if (Store.hasAllFilesAccess()) {
+            text(cFolder, "Carpeta: almacenamiento del teléfono / .rootcam / grabaciones (oculta: no sale en la Galería; se ve en \"Mis archivos\" activando \"mostrar archivos ocultos\").", 11f, false, grey)
+        } else {
+            text(cFolder, "Falta el permiso \"Acceso a todos los archivos\". Sin él, los clips se guardan dentro de la carpeta propia de la app (tampoco salen en la Galería, pero solo se ven desde aquí).", 11f, false, red)
+            btn(cFolder, "Dar acceso a todos los archivos") {
+                try {
+                    val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    i.data = Uri.parse("package:$packageName")
+                    startActivity(i)
+                } catch (e: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        }
+
+        // Cámara rápida
+        val cFast = card()
+        text(cFast, "Cámara rápida", 16f, true)
+        choice(cFast, "Multiplicador al acelerar un clip", listOf("2" to "2x", "4" to "4x", "8" to "8x", "16" to "16x"), Store.speedUpFactor.toString()) { Store.speedUpFactor = it.toInt() }
+        text(cFast, "Usa el botón \"Cámara rápida\" de cada grabación. Crea un archivo nuevo (no borra el original) y queda sin audio, porque acelerar el sonido suena mal.", 11f, false, grey)
+
         // Grabaciones
         val cClips = card()
         val total = Store.totalBytes(this)
@@ -242,6 +280,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
         row.addView(play)
+        if (!f.name.contains("_x")) {
+            val fast = Button(this); fast.text = "Rápida"; fast.textSize = 11f
+            fast.setOnClickListener {
+                val factor = Store.speedUpFactor
+                Toast.makeText(this, "Generando vídeo a ${factor}x…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val result = VideoTools.speedUp(f, factor)
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            if (result != null) "Listo: ${result.name}" else "No se pudo acelerar este clip",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        render()
+                    }
+                }.start()
+            }
+            row.addView(fast)
+        }
         val del = Button(this); del.text = "Borrar"; del.textSize = 11f
         del.setOnClickListener { f.delete(); render() }
         row.addView(del)
